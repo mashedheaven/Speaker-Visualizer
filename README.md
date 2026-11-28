@@ -1,152 +1,124 @@
-# 🧊 JARVIS — Speaker Visualizer (Mark 85)
+# Speaker Visualizer
 
-> *"Sometimes you gotta run before you can walk."* — Tony Stark
-
-**JARVIS — Speaker Visualizer** is a real-time, voice-controlled holographic dashboard for macOS and desktop. Powered by Google Gemini and Web Audio telemetry, it transforms spoken commands into dynamic visual cards, speaks responses with a cultured British vocal persona, and features a cinematic Iron Man Arc Reactor HUD interface.
+A quiet second screen for talks. It listens while you present and puts the **subject** of what you're saying on screen: the city you mention, the stock you're discussing, the sum you're working through, the ideas your team throws around. It doesn't talk back and it isn't a chatbot. Small talk is ignored.
 
 ---
 
-## ✨ Features
+## How it works
 
-### 🔮 The Suit (Holographic Interface)
-- **Arc Reactor Core Visualizer**: Audio-reactive 2D canvas engine with a 24-segment frequency ring, counter-rotating telemetry markers, pulsing core orb, and 50 orbiting energy particles.
-- **Ambient HUD Environment**: Background canvas with converging 3D perspective horizon lines, subtle pulsed hexagonal grids, data streams, and corner reticle targeting brackets.
-- **Holographic Materialization**: Cards materialize with glowing laser scan-lines and 3D parallax mouse tilt with dynamic light glare.
-- **Active Arc Reactor Trigger**: The microphone button features a rotating dashed reactor ring and acoustic pulse feedback.
+```
+microphone ─▶ speech-to-text ─▶ director ─▶ stage
+             (Gemini / Whisper)  (decides)   (renders a scene)
+```
 
-### 🧠 The Brain (Conversational Intelligence & Voice)
-- **JARVIS Vocal Persona (TTS)**: Synthesizes responses using an authentic British accent, delivering concise spoken briefings for every query.
-- **Procedural Acoustic Telemetry**: Synthesized HUD audio cues (activation ping, affirmative chirp, completion chord) via Web Audio API oscillators — zero external MP3 assets.
-- **Wake Word Detection**: Say *"Jarvis"*, *"Hey Jarvis"*, or *"Oh Jarvis"* to activate.
-- **Multi-Turn Context & Pronoun Resolution**: Remembers recent dialogue and entities so follow-ups like *"What about tomorrow?"* or *"Where is it?"* resolve naturally.
-- **Direct HUD Commands**:
-  - *"Jarvis, status report"* — Diagnostics on active modules and core status.
-  - *"Jarvis, clear screen"* — Wipes unpinned tiles with acoustic confirmation.
-  - *"Jarvis, what is this?"* — Explains the newest or active card on screen.
+1. **Transcription.** Audio is chunked on natural pauses and transcribed with Gemini or OpenAI Whisper.
+2. **Direction.** Each new sentence goes to the *director* together with the last ~2 minutes of speech and whatever is on stage now. The director returns one of three things:
+   - `skip`: greetings, filler, "next slide", unfinished thoughts, or nothing new.
+   - `show`: a new scene.
+   - `update`: same subject with new information (another idea, a changed number, "what about tomorrow?").
+3. **Stage.** The scene is drawn right away, then live data is filled in. Earlier scenes stay in the reel at the bottom.
 
-### ⚔️ The Arsenal (13 Active Skills)
-1. 🌤️ **Weather**: Current telemetry, humidity, wind speed, and 5-day forecasts.
-2. 🏛️ **Places & Landmarks**: High-resolution imagery, geographical facts, and summaries.
-3. 📚 **Facts & Knowledge**: Deep explanations rendered in clean formatted markdown with one-click *"⚡ Tell me more"* follow-ups.
-4. 💡 **Brainstorm Ideas**: Creative ideation cards with interactive star favorites and clipboard export.
-5. ⏱️ **Timer & Countdown**: Live circular SVG countdown gauge with audio alarms.
-6. 🔧 **System Telemetry**: CPU core load, memory heap, battery charge, and Mark 85 reactor status.
-7. 📈 **Market & Crypto**: Real-time crypto valuations (CoinGecko) & tracked equities, deltas, and SVG sparkline charts.
-8. 🗞️ **Intelligence Wire**: Live categorized headline briefings across tech, science, and world news.
-9. 🧮 **Calculator & Math**: CSP-safe expression evaluation, percentages, roots, and step breakdowns.
-10. 🎵 **Sonic Playback**: Apple iTunes track search with album art and live audio preview streaming.
-11. 📅 **Strategic Agenda**: Vertical daily timeline with urgency markers.
-12. 🌐 **Global Web Search**: DuckDuckGo & encyclopedic search cards with verified external links.
-13. 🖼️ **Visual Gallery**: Unsplash & Wikimedia image grid with an in-app holographic lightbox.
+### Scene kinds
 
-### 💾 The Workshop (Persistence, Export & Security)
-- **Tile Persistence**: Pinned and ready tiles automatically restore onto your grid across app restarts.
-- **History Persistence & Search Filter**: Transcript history in the sidebar is preserved across sessions with real-time filtering across history items and HUD tiles.
-- **Markdown Tile Export**: One-click clipboard copy (`📋`) on every tile card.
-- **Encrypted Key Storage**: API keys are encrypted at rest using Electron `safeStorage` (macOS Keychain).
-- **Native macOS Menu Bar Icon**: High-contrast template Arc Reactor icon that adapts to light & dark menu bars.
+| Kind | Triggered by | What you see |
+|---|---|---|
+| Place | "I spent two weeks in Kyoto" | Photo, summary, position on a wireframe globe, local time, current conditions |
+| Weather | "it was freezing in Reykjavík" | Current reading, 24-hour curve, 7-day strip (Open-Meteo, no key) |
+| Market | "Nvidia had a wild year" | Live price, change, price history |
+| Calculation | "if I'd bought 200 shares of Apple…" | A ledger of inputs (live prices pulled in) and each step, with the result. The math runs on your machine, not in the model |
+| Figures | "revenue went from 2M to 3.5M to 6M" | Bar, line or share chart from the numbers you said |
+| Comparison | "iPhone versus Pixel" | Side-by-side table with optional bars |
+| Timeline | "from Sputnik to Apollo 11" | Dated events on a track |
+| Concept | "photosynthesis is…" | Plain-language summary, three key points, a reference image |
+| Brainstorm | "what if we tried a demo workspace…" | A board that grows as ideas come in, similar products that already exist, and a generated illustration |
+| Key point | a line worth pinning | The line in large type |
+| Visuals | "this is what the aurora looks like" | Photo mosaic (Wikimedia Commons / Unsplash) |
 
 ---
 
-## 🚀 Getting Started
+## Presenter controls
 
-### Prerequisites
-- Node.js (v18+) and npm
-- A [Google Gemini API Key](https://aistudio.google.com/apikey) (free)
-- Microphone access
+| Key | Action |
+|---|---|
+| <kbd>Space</kbd> | Start / stop listening |
+| <kbd>←</kbd> <kbd>→</kbd> | Step through earlier scenes |
+| <kbd>H</kbd> | **Hold**: freeze the current scene. New scenes queue until you release |
+| <kbd>Esc</kbd> | **Blank**: clear the stage, so attention comes back to you |
+| <kbd>F</kbd> | **Present**: hide the controls, leaving just the stage and captions |
+| <kbd>/</kbd> | Type a line as if you'd said it (good for rehearsing) |
+| <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> | Global toggle, even when the window isn't focused (desktop app) |
 
-### Installation
+The phrase that triggered a scene is underlined in the caption strip, so you can see what the director picked up on.
+
+---
+
+## Getting started
+
+The desktop app is a **Tauri** shell written in Rust; the UI is plain HTML/CSS/JS in `web/`.
+
+**Prerequisites:** Node 18+, Xcode Command Line Tools, and Rust:
 
 ```bash
-git clone "https://github.com/Gogul-Raj/Speaker-Visualizer.git"
-cd "Speaker Visualizer"
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+```bash
 npm install
+npm run dev      # desktop app with live reload
+npm run build    # signed-ready .app / .dmg in src-tauri/target/release/bundle
+npm run web      # browser-only version at http://localhost:5179 (no stock quotes, no keychain)
 ```
 
-### Launch
+Open **Settings** and add a **Gemini** API key (free at [aistudio.google.com](https://aistudio.google.com/apikey)) or an **OpenAI** key. In the desktop app keys are stored in the **macOS Keychain** (Windows Credential Manager / Linux keyutils elsewhere); the browser version keeps them in localStorage.
 
-```bash
-npm start
-```
+| Setting | Purpose |
+|---|---|
+| Provider + key | Transcription and direction |
+| Model | Gemini model used by the director (default `gemini-3.5-flash`) |
+| Generate images | Brainstorm illustrations (Gemini image model, default `gemini-2.5-flash-image`; `gpt-image-1` on OpenAI) |
+| Unsplash key | Optional. Better photos; otherwise Wikimedia is used |
 
-*Note on macOS: Grant microphone permissions when prompted in System Settings.*
+**No key?** The app falls back to an offline director. It handles places, tickers, weather and simple share/percentage sums from typed lines. Speech-to-text needs a key.
 
----
+### Layout
 
-## 🔑 Configuration
+The page adapts from a projector down to a phone:
 
-Open the **Settings** dialog (<kbd>⚙️</kbd>) inside the application:
-
-- **Gemini API Key**: Required for speech recognition, intent routing, and intelligence briefings.
-- **OpenWeather API Key**: *(Optional)* For live global weather data.
-- **Unsplash Key**: *(Optional)* For enhanced place photography (falls back to Wikipedia).
-- **Audio Persona**: Toggle JARVIS spoken responses (TTS) and HUD chimes.
-
-All credentials are saved securely via Electron `safeStorage`.
+- **Wide (> 1100px):** each scene is a fixed composition filling the frame.
+- **Tablet / narrow window (≤ 900px) or short window (< 620px tall):** scenes become a scrolling single column, and images keep their aspect ratio.
+- **Phone (≤ 600px):** compact top bar, vertical timeline, stacked comparison rows, scrollable 7-day forecast.
 
 ---
 
-## 🎙️ Voice Command Examples
-
-Press <kbd>Space</kbd> or click the Arc Reactor button:
-
-- *"Jarvis"* → *"Online and listening, sir."*
-- *"Jarvis, what's the weather in Tokyo?"*
-- *"Jarvis, set a timer for 5 minutes"*
-- *"Jarvis, price of Bitcoin"*
-- *"Jarvis, hardware diagnostics"*
-- *"Jarvis, latest tech news"*
-- *"Jarvis, tell me about the Taj Mahal"*
-- *"Jarvis, brainstorm mobile app concepts"*
-- *"Jarvis, status report"*
-- *"Jarvis, clear screen"*
-
----
-
-## 📁 Architecture
+## Project layout
 
 ```text
-Speaker Visualizer/
-├── main.js                  # Electron main process (safeStorage, CSP, native tray)
-├── preload.js               # Context isolation bridge
-├── index.html               # HUD shell & canvas containers
-├── css/
-│   ├── variables.css        # Design tokens, color scales, HUD glow tokens
-│   ├── layout.css           # Grid architecture & canvas overlays
-│   ├── components.css       # Holographic tiles, Arc Reactor mic, gauges, cards
-│   ├── animations.css       # Scanline, disintegration, reactor rotation
-│   └── extra.css            # Interactive prompt chips, scrollbars
-└── js/
-    ├── app.js               # Central coordinator
-    ├── arcReactor.js        # Canvas 2D audio-reactive Arc Reactor visualizer
-    ├── audioContext.js      # Shared Web Audio singleton across speech/HUD audio
-    ├── hudBackground.js     # Ambient 3D perspective grid & hex telemetry
-    ├── jarvisVoice.js       # British TTS synthesis & procedural audio chimes
-    ├── conversation.js      # Multi-turn conversational memory & HUD commands
-    ├── intent.js            # Gemini structured intent classifier
-    ├── renderer.js          # Tile lifecycle, 3D parallax tilt & SVG gauges
-    ├── tileManager.js       # Persistent tile state manager (localStorage)
-    ├── speech.js            # Audio capture, VAD, and transcription backends
-    ├── settings.js          # Settings modal & provider controller
-    ├── utils.js             # Event emitter, debouncing, markdown renderer
-    └── skills/
-        ├── weather.js       # OpenWeatherMap integration
-        ├── placeInfo.js     # Wikipedia + Unsplash landmark records
-        ├── generalFact.js   # Knowledge explanation skill
-        ├── brainstorm.js    # Ideation generator
-        ├── timer.js         # Countdown chronometer skill
-        ├── system.js        # Hardware & Mark 85 reactor telemetry
-        ├── finance.js       # Crypto & stock market ticker
-        ├── news.js          # Intelligence wire headlines
-        ├── calculator.js    # CSP-safe mathematical expression evaluator
-        ├── music.js         # iTunes audio search & preview playback
-        ├── calendar.js      # Daily strategic timeline agenda
-        ├── webSearch.js     # DuckDuckGo & Wikipedia search results
-        └── imageSearch.js   # Unsplash & Wikimedia gallery + lightbox
+web/                     The app (served as-is by Tauri or any static server)
+  index.html
+  css/app.css            The whole visual system + responsive rules
+  js/
+    app.js               Wires mic → transcript → director → stage; keyboard, captions, meter
+    platform.js          The only file that knows about Tauri vs. browser
+    speech.js            PCM capture → 16 kHz WAV, pause detection, Gemini / Whisper transcription
+    director.js          Decides skip / show / update and returns a scene spec (+ offline fallback)
+    stage.js             Current scene, transitions, reel, hold/blank
+    scenes.js            One renderer per scene kind, plus SVG chart, globe and weather glyphs
+    settings.js          Settings dialog
+    lib/llm.js           Gemini / OpenAI JSON + image generation
+    lib/calc.js          Arithmetic evaluator with variables, no eval (CSP-safe)
+    sources/             weather (Open-Meteo), market (Yahoo / CoinGecko), wiki (Wikipedia, Commons, Unsplash)
+  dev/mock-scenes.js     In DevTools: await import('/dev/mock-scenes.js'); mockAll()
+src-tauri/               Rust shell
+  src/lib.rs             Tray, ⌘⇧V global shortcut, keychain settings, allow-listed fetch, external links
+  tauri.conf.json        Window, CSP, bundle settings
+  capabilities/          Webview permissions
+  Info.plist             Microphone usage description (macOS)
+  Entitlements.plist     Audio input + network for hardened-runtime builds
+scripts/
+  make-icons.py          Draws the app + tray icons (stdlib only); `npm run icons` regenerates all sizes
+  serve.mjs              Zero-dependency static server for `npm run web`
 ```
 
----
+## License
 
-## 🛡️ License
-
-MIT License. Built for voice-to-vision intelligence.
+MIT
