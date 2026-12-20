@@ -7,6 +7,8 @@
 // Events:
 //   'thinking' (bool)
 //   'decision' ({ action: 'show'|'update', trigger: string, scene: object })
+//              or, when one sentence names several subjects,
+//              ({ action: 'show', topics: [{ trigger, scene }, …] })  2–4 topics
 //   'skip'     ({ reason })
 //   'error'    (message)
 
@@ -26,7 +28,11 @@ SKIP (action "skip") when the NEW speech is:
 SHOW when there is a concrete subject the audience would benefit from seeing: a place, a company/stock, a number or calculation, a comparison, a trend, a sequence of events, a concept or technology, a person, a product, or a brainstorm.
 UPDATE (action "update") when the speaker keeps going on the subject currently on stage and adds new information (new numbers, another idea, a changed assumption, a different day for the weather). Re-send the full scene with the change applied.
 
-Choose ONE scene kind. Fields marked * are required.
+SEVERAL TOPICS: when one sentence clearly names two to four distinct subjects that would each be clearer with their own visual ("Singapore's politics has been stable, the PAP has governed since 1959, and corruption is very low"), show them together instead of picking one:
+  {"action":"show","reason":"…","topics":[{"trigger":"Singapore's","scene":{…}},{"trigger":"PAP","scene":{…}}]}
+  Order topics as they were spoken. Each topic has its own exact trigger phrase and a full scene. Never split one subject into several topics, never pad with weak ones, and keep "update" to a single scene.
+
+Each scene uses ONE kind. Fields marked * are required.
 
 place — a city, country, landmark, region.
   {"kind":"place","title"*:"Kyoto","wiki"*:"Kyoto","kicker":"City · Japan","facts":[{"label":"Population","value":"1.46 M"}] (≤4 well-known facts)}
@@ -62,7 +68,7 @@ Rules:
 - Use numbers exactly as spoken. Don't invent statistics; facts must be well known and safe.
 - Titles are short, specific and in title case. No emojis.
 - "trigger" is the exact short phrase (2–6 words) from the NEW speech that prompted the visual.
-- Respond with JSON only: {"action":"show|update|skip","reason":"≤10 words","trigger":"…","scene":{…}} (omit scene when skipping).`;
+- Respond with JSON only: {"action":"show|update|skip","reason":"≤10 words","trigger":"…","scene":{…}} (omit scene when skipping), or the "topics" form above for several subjects.`;
 
 const FILLER = /^(?:(?:hi|hey|hello|okay|ok|so|um+|uh+|erm|yeah|yes|no|right|cool|nice|great|thanks|thank you|alright|all right|anyway|well|you know|i mean|like|good morning|good afternoon|good evening|everyone|guys|folks)[\s,.!?…-]*)+$/i;
 
@@ -77,8 +83,11 @@ export class Director extends EventEmitter {
     this._timer = null;
   }
 
+  /** @param {object|object[]|null} scene  what's on stage: one spec, or the specs of a cluster */
   setCurrentScene(scene) {
-    this.current = scene ? { kind: scene.kind, title: scene.title, ...pickForContext(scene) } : null;
+    const one = (sc) => ({ kind: sc.kind, title: sc.title, ...pickForContext(sc) });
+    if (Array.isArray(scene)) this.current = scene.length > 1 ? { topics: scene.map(one) } : scene[0] ? one(scene[0]) : null;
+    else this.current = scene ? one(scene) : null;
   }
 
   reset() {
@@ -161,10 +170,17 @@ function pickForContext(scene) {
 
 function normalise(d) {
   const action = ['show', 'update', 'skip'].includes(d?.action) ? d.action : 'skip';
+  const tidy = (sc) => ({ ...sc, title: String(sc.title || '').trim() || 'Untitled' });
+  if (action !== 'skip' && Array.isArray(d.topics)) {
+    const topics = d.topics
+      .filter(t => t?.scene?.kind)
+      .slice(0, 4)
+      .map(t => ({ trigger: String(t.trigger || ''), scene: tidy(t.scene) }));
+    if (topics.length > 1) return { action: 'show', reason: d.reason || '', topics };
+    if (topics.length === 1) return { action, reason: d.reason || '', ...topics[0] };
+  }
   if (action === 'skip' || !d.scene || !d.scene.kind) return { action: 'skip', reason: d?.reason };
-  const scene = { ...d.scene };
-  scene.title = String(scene.title || '').trim() || 'Untitled';
-  return { action, reason: d.reason || '', trigger: String(d.trigger || ''), scene };
+  return { action, reason: d.reason || '', trigger: String(d.trigger || ''), scene: tidy(d.scene) };
 }
 
 // ── Keyless fallback: deterministic patterns so the stage still works offline ──

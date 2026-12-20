@@ -16,7 +16,9 @@ microphone ─▶ speech-to-text ─▶ director ─▶ stage
    - `skip`: greetings, filler, "next slide", unfinished thoughts, or nothing new.
    - `show`: a new scene.
    - `update`: same subject with new information (another idea, a changed number, "what about tomorrow?").
-3. **Stage.** The scene is drawn right away, then live data is filled in. Earlier scenes stay in the reel at the bottom.
+
+   When one sentence names several subjects ("Singapore's politics has been stable, the PAP has governed since 1959, and corruption is very low"), `show` can carry up to four **topics** at once.
+3. **Stage.** The scene is drawn right away, then live data is filled in. Several topics share the stage as glass cards, each in its own colour. Earlier scenes stay in the reel at the bottom.
 
 ### Scene kinds
 
@@ -42,13 +44,13 @@ microphone ─▶ speech-to-text ─▶ director ─▶ stage
 |---|---|
 | <kbd>Space</kbd> | Start / stop listening |
 | <kbd>←</kbd> <kbd>→</kbd> | Step through earlier scenes |
-| <kbd>H</kbd> | **Hold**: freeze the current scene. New scenes queue until you release |
-| <kbd>Esc</kbd> | **Blank**: clear the stage, so attention comes back to you |
+| <kbd>H</kbd> | **Hold**: freeze the current scene. New scenes queue in a side panel until you release or discard them |
+| <kbd>Esc</kbd> | **Blank**: clear the stage, so attention comes back to you. Press again to bring the last scene back |
 | <kbd>F</kbd> | **Present**: hide the controls, leaving just the stage and captions |
 | <kbd>/</kbd> | Type a line as if you'd said it (good for rehearsing) |
 | <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> | Global toggle, even when the window isn't focused (desktop app) |
 
-The phrase that triggered a scene is underlined in the caption strip, so you can see what the director picked up on.
+The phrase that triggered a scene is underlined in the caption strip, in the same colour as its card, so you can see what the director picked up on.
 
 ---
 
@@ -86,7 +88,7 @@ The page adapts from a projector down to a phone:
 
 - **Wide (> 1100px):** each scene is a fixed composition filling the frame.
 - **Tablet / narrow window (≤ 900px) or short window (< 620px tall):** scenes become a scrolling single column, and images keep their aspect ratio.
-- **Phone (≤ 600px):** compact top bar, vertical timeline, stacked comparison rows, scrollable 7-day forecast.
+- **Phone (≤ 600px):** status pill on top, a glass dock at the bottom with the caption, the mic and Hold / Blank; vertical timeline, stacked comparison rows, scrollable 7-day forecast.
 
 ---
 
@@ -95,19 +97,19 @@ The page adapts from a projector down to a phone:
 ```text
 web/                     The app (served as-is by Tauri or any static server)
   index.html
-  css/app.css            The whole visual system + responsive rules
+  css/app.css            The whole visual system ("Quiet Glass") + responsive rules
   js/
     app.js               Wires mic → transcript → director → stage; keyboard, captions, meter
     platform.js          The only file that knows about Tauri vs. browser
     speech.js            PCM capture → 16 kHz WAV, pause detection, Gemini / Whisper transcription
     director.js          Decides skip / show / update and returns a scene spec (+ offline fallback)
-    stage.js             Current scene, transitions, reel, hold/blank
+    stage.js             Current scene or multi-topic cluster, transitions, reel, blank
     scenes.js            One renderer per scene kind, plus SVG chart, globe and weather glyphs
     settings.js          Settings dialog
     lib/llm.js           Gemini / OpenAI JSON + image generation
     lib/calc.js          Arithmetic evaluator with variables, no eval (CSP-safe)
     sources/             weather (Open-Meteo), market (Yahoo / CoinGecko), wiki (Wikipedia, Commons, Unsplash)
-  dev/mock-scenes.js     In DevTools: await import('/dev/mock-scenes.js'); mockAll()
+  dev/mock-scenes.js     In DevTools: await import('/dev/mock-scenes.js'); mockAll() or mockTopics(4)
 src-tauri/               Rust shell
   src/lib.rs             Tray, ⌘⇧V global shortcut, keychain settings, allow-listed fetch, external links
   tauri.conf.json        Window, CSP, bundle settings

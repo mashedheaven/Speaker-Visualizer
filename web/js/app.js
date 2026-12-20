@@ -3,6 +3,7 @@
 import { SpeechEngine, AudioAnalyzer } from './speech.js';
 import { Director } from './director.js';
 import { Stage } from './stage.js';
+import { KIND_HUE, TOPIC_HUES, kindLabel, h } from './scenes.js';
 import { SettingsPanel } from './settings.js';
 import { initSettings } from './utils.js';
 import { hasLLM } from './lib/llm.js';
@@ -20,7 +21,8 @@ class App {
     this.settings = new SettingsPanel();
 
     this.hold = false;
-    this.lines = [];             // recent caption lines { text, trigger }
+    this.queue = [];             // decisions that arrived while held { d, at }
+    this.lines = [];             // recent caption lines { text, marks: [{ text, hue }] }
     this.sessionStart = 0;
     this.levels = new Array(60).fill(0);
     this._raf = null;
@@ -38,8 +40,13 @@ class App {
     $('idle-listen').addEventListener('click', () => this.toggleListening());
     $('settings-btn').addEventListener('click', () => this.settings.open());
     $('hold-btn').addEventListener('click', () => this.toggleHold());
-    $('blank-btn').addEventListener('click', () => this.stage.blank());
+    $('blank-btn').addEventListener('click', () => this.stage.toggleBlank());
+    $('hold-btn-phone').addEventListener('click', () => this.toggleHold());
+    $('blank-btn-phone').addEventListener('click', () => this.stage.toggleBlank());
     $('present-btn').addEventListener('click', () => this.togglePresent());
+    $('idle-type').addEventListener('click', () => $('type-input').focus());
+    $('queue-release').addEventListener('click', () => this.toggleHold());
+    $('queue-discard').addEventListener('click', () => this.discardQueue());
 
     $('try-chips').addEventListener('click', (e) => {
       const chip = e.target.closest('.chip');
@@ -69,8 +76,13 @@ class App {
     this.director.on('error', (msg) => this.toast(msg, 'error'));
 
     this.stage.on('change', (item) => {
-      this.director.setCurrentScene(item?.spec || null);
+      this.director.setCurrentScene(item ? item.specs : null);
       this.root.dataset.scene = item ? 'on' : 'off';
+      const blank = this.stage.isBlank;
+      $('blank-btn').setAttribute('aria-pressed', String(blank));
+      $('blank-btn-phone').setAttribute('aria-pressed', String(blank));
+      $('blankout').setAttribute('aria-hidden', String(!blank));
+      this._renderPill();
     });
 
     window.addEventListener('settings-changed', () => this._checkKeys());
@@ -91,7 +103,7 @@ class App {
         case ' ': if (e.target.tagName !== 'BUTTON') { e.preventDefault(); this.toggleListening(); } break;
         case 'ArrowRight': e.preventDefault(); this.stage.next(); break;
         case 'ArrowLeft': e.preventDefault(); this.stage.prev(); break;
-        case 'Escape': this.stage.blank(); break;
+        case 'Escape': this.stage.toggleBlank(); break;
         case 'h': case 'H': this.toggleHold(); break;
         case 'f': case 'F': this.togglePresent(); break;
         case '/': e.preventDefault(); this.root.classList.remove('is-presenting'); $('type-input').focus(); break;
@@ -160,7 +172,7 @@ class App {
     const on = state === 'listening';
     $('listen-btn').setAttribute('aria-pressed', String(on));
     $('listen-label').textContent = on ? 'Listening' : 'Listen';
-    $('idle-listen').firstChild.textContent = on ? 'Listening… ' : 'Start listening ';
+    this.root.querySelector('.idle-listen__label').textContent = on ? 'Listening…' : 'Start listening';
     this.root.classList.toggle('is-listening', on);
     if (!this.director.busy) this._setStatus(on ? 'listening' : 'idle');
   }
@@ -170,36 +182,91 @@ class App {
   hearLine(text, immediate = false) {
     const clean = String(text).trim();
     if (!clean) return;
-    this.lines.push({ text: clean, trigger: '' });
+    this.lines.push({ text: clean, marks: [] });
     if (this.lines.length > 3) this.lines.shift();
     this._renderCaption();
     this.director.hear(clean, { immediate });
   }
 
   _onDecision(d) {
-    // Mark the phrase that triggered it in the caption.
-    if (d.trigger) {
-      const line = [...this.lines].reverse().find(l => l.text.toLowerCase().includes(d.trigger.toLowerCase()));
-      if (line) { line.trigger = d.trigger; this._renderCaption(); }
-    }
+    // Underline the words that brought each topic up, in that topic's hue.
+    const topics = d.topics || [{ trigger: d.trigger, scene: d.scene }];
+    const hues = d.topics ? topics.map((_, i) => TOPIC_HUES[i % TOPIC_HUES.length]) : [this._hueFor(d)];
+    topics.forEach((t, i) => this._mark(t.trigger, hues[i]));
+
     if (this.hold) {
-      this.root.classList.add('has-pending');
-      this._pending = d;
+      this.queue.push({ d, at: $('session-clock').textContent, hues });
+      this._renderQueue();
       return;
     }
-    if (d.action === 'update' && this.stage.current) this.stage.update(d.scene);
-    else this.stage.show(d.scene);
+    this._apply(d);
+  }
+
+  _apply(d) {
+    if (d.topics) this.stage.showTopics(d.topics);
+    else if (d.action === 'update' && this.stage.current) this.stage.update(d.scene);
+    else this.stage.show(d.scene, d.trigger);
+  }
+
+  _hueFor(d) {
+    // An update to one card of a cluster keeps that card's hue.
+    const cur = this.stage.current;
+    if (d.action === 'update' && cur) {
+      const at = cur.specs.findIndex(s => s.kind === d.scene.kind);
+      if (at >= 0) return cur.hues[at];
+    }
+    return KIND_HUE[d.scene.kind] || 'var(--signal)';
+  }
+
+  _mark(trigger, hue) {
+    if (!trigger) return;
+    const t = trigger.toLowerCase();
+    const line = [...this.lines].reverse().find(l => l.text.toLowerCase().includes(t));
+    if (!line || line.marks.some(m => m.text.toLowerCase() === t)) return;
+    line.marks.push({ text: trigger, hue });
+    this._renderCaption();
   }
 
   toggleHold() {
     this.hold = !this.hold;
-    $('hold-btn').setAttribute('aria-pressed', String(this.hold));
-    $('hold-badge').hidden = !this.hold;
+    for (const id of ['hold-btn', 'hold-btn-phone']) $(id).setAttribute('aria-pressed', String(this.hold));
     this.root.classList.toggle('is-held', this.hold);
     if (!this.hold) {
-      this.root.classList.remove('has-pending');
-      if (this._pending) { const d = this._pending; this._pending = null; this._onDecision(d); }
+      const waiting = this.queue.splice(0);
+      waiting.forEach(q => this._apply(q.d));
     }
+    this._renderQueue();
+  }
+
+  discardQueue() {
+    this.queue = [];
+    this._renderQueue();
+  }
+
+  _renderQueue() {
+    const n = this.queue.length;
+    this.root.classList.toggle('has-pending', n > 0);
+    $('queue').hidden = !(this.hold && n > 0);
+    $('queue-count').textContent = `Waiting · ${n}`;
+    $('queue-list').replaceChildren(...this.queue.map(({ d, at, hues }) => {
+      const specs = d.topics ? d.topics.map(t => t.scene) : [d.scene];
+      return h('li', { class: 'queue__item' },
+        h('span', { class: 'micro queue__kind' },
+          h('span', { class: 'queue__dots' }, hues.map(hue => h('span', { class: 'dot', style: { '--hue': hue } }))),
+          specs.length > 1 ? `${specs.length} topics` : kindLabel(specs[0].kind)),
+        h('span', { class: 'queue__title' }, specs.length > 1 ? specs.map(s => s.title).join(' · ') : specs[0].title),
+        h('span', { class: 'queue__at' }, `Heard at ${at}`));
+    }));
+    this._renderPill();
+  }
+
+  _renderPill() {
+    let label = '';
+    if (this.hold) label = this.queue.length ? `Hold · ${this.queue.length} waiting` : 'Hold';
+    else if (this.stage.isBlank) label = 'Blank';
+    else if (this.stage.current) label = `Scene ${String(this.stage.current.n).padStart(2, '0')}`;
+    $('scene-label').textContent = label;
+    this.root.classList.toggle('has-scene-label', !!label);
   }
 
   togglePresent() {
@@ -213,14 +280,7 @@ class App {
     box.replaceChildren(...this.lines.map((l, i) => {
       const p = document.createElement('p');
       p.className = `caption__line${i === this.lines.length - 1 ? ' is-latest' : ''}`;
-      const idx = l.trigger ? l.text.toLowerCase().indexOf(l.trigger.toLowerCase()) : -1;
-      if (idx >= 0) {
-        const mark = document.createElement('mark');
-        mark.textContent = l.text.slice(idx, idx + l.trigger.length);
-        p.append(l.text.slice(0, idx), mark, l.text.slice(idx + l.trigger.length));
-      } else {
-        p.textContent = l.text;
-      }
+      p.append(...markUp(l.text, l.marks));
       return p;
     }));
     if (interim) {
@@ -253,9 +313,12 @@ class App {
       const v = this.levels[i];
       const bh = Math.max(1, v * (hgt - 4));
       const age = i / n;
-      ctx.fillStyle = i === n - 1 && v > 0.06 ? css.getPropertyValue('--signal') : css.getPropertyValue('--ink-2');
-      ctx.globalAlpha = 0.25 + age * 0.75;
-      ctx.fillRect(Math.round(i * step), Math.round(mid - bh / 2), Math.max(1, step - 2), Math.round(bh));
+      // Bars that caught speech glow in the listening colour; quiet ones stay grey.
+      ctx.fillStyle = v > 0.06 ? css.getPropertyValue('--signal') : css.getPropertyValue('--ink-3');
+      ctx.globalAlpha = 0.3 + age * 0.7;
+      const bx = Math.round(i * step), by = Math.round(mid - bh / 2), bw = Math.max(1, step - 2), bhh = Math.round(bh);
+      if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(bx, by, bw, bhh, Math.min(2, bw / 2)); ctx.fill(); }
+      else ctx.fillRect(bx, by, bw, bhh);
     }
     ctx.globalAlpha = 1;
   }
@@ -284,6 +347,28 @@ class App {
     region.append(t);
     setTimeout(() => { t.classList.add('is-out'); setTimeout(() => t.remove(), 300); }, ms);
   }
+}
+
+/** Split a caption line into text and <mark>s, one per trigger, without overlaps. */
+function markUp(text, marks) {
+  const lower = text.toLowerCase();
+  const spans = marks
+    .map(m => ({ at: lower.indexOf(m.text.toLowerCase()), len: m.text.length, hue: m.hue }))
+    .filter(m => m.at >= 0)
+    .sort((a, b) => a.at - b.at);
+  const out = [];
+  let pos = 0;
+  for (const m of spans) {
+    if (m.at < pos) continue;
+    if (m.at > pos) out.push(text.slice(pos, m.at));
+    const mark = document.createElement('mark');
+    mark.style.setProperty('--hue', m.hue);
+    mark.textContent = text.slice(m.at, m.at + m.len);
+    out.push(mark);
+    pos = m.at + m.len;
+  }
+  if (pos < text.length) out.push(text.slice(pos));
+  return out;
 }
 
 document.addEventListener('DOMContentLoaded', async () => {

@@ -4,77 +4,105 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Speaker Visualizer — listens while you present and puts the subject on screen.">
-  <meta name="theme-color" content="#0c0b0a">
+  <meta name="theme-color" content="#0a0c11">
   <title>Speaker Visualizer</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap">
   <link rel="stylesheet" href="css/app.css">
 
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
   <div class="app" id="app" data-state="idle">
+    <div class="glow glow--a" aria-hidden="true"></div>
+    <div class="glow glow--b" aria-hidden="true"></div>
+    <div class="glow glow--c" aria-hidden="true"></div>
 
     <!-- ── Top rail ─────────────────────────────────────────── -->
     <header class="rail" data-tauri-drag-region>
       <div class="brand" data-tauri-drag-region>
-        <svg class="brand__mark" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
-          <rect x="1.5" y="1.5" width="19" height="19" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/>
-          <line x1="6" y1="11" x2="6" y2="11.01" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-          <line x1="11" y1="6.5" x2="11" y2="15.5" stroke="var(--signal)" stroke-width="1.6" stroke-linecap="round"/>
-          <line x1="16" y1="8.5" x2="16" y2="13.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        <svg class="brand__mark" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="1.5" y="1.5" width="21" height="21" rx="7" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.2"/>
+          <line x1="7" y1="12" x2="7" y2="12.01" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+          <line x1="12" y1="7" x2="12" y2="17" stroke="var(--signal)" stroke-width="1.8" stroke-linecap="round"/>
+          <line x1="17" y1="9.5" x2="17" y2="14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
         </svg>
         <span class="brand__name">Speaker&nbsp;Visualizer</span>
       </div>
 
-      <div class="rail__status" aria-live="polite" data-tauri-drag-region>
+      <div class="pill glass" aria-live="polite" data-tauri-drag-region>
         <span class="lamp" id="lamp" aria-hidden="true"></span>
-        <span id="status-text">Idle</span>
-        <span class="rail__sep" aria-hidden="true">/</span>
-        <span id="session-clock" class="tabular">00:00</span>
-        <span id="hold-badge" class="badge" hidden>Hold</span>
+        <span class="pill__state" id="status-text">Idle</span>
+        <span class="pill__sep" aria-hidden="true">/</span>
+        <span id="session-clock" class="pill__clock tabular">00:00</span>
+        <span class="pill__sep pill__scene-sep" aria-hidden="true">/</span>
+        <span class="pill__scene" id="scene-label"></span>
       </div>
 
-      <div class="rail__actions">
+      <nav class="rail__actions" aria-label="Presenter controls">
         <button type="button" class="btn" id="hold-btn" aria-pressed="false" title="Hold the current scene (H)">Hold <kbd>H</kbd></button>
-        <button type="button" class="btn" id="blank-btn" title="Blank the stage (Esc)">Blank <kbd>Esc</kbd></button>
+        <button type="button" class="btn" id="blank-btn" aria-pressed="false" title="Blank the stage (Esc)">Blank <kbd>Esc</kbd></button>
         <button type="button" class="btn" id="present-btn" title="Hide controls for the audience (F)">Present <kbd>F</kbd></button>
         <button type="button" class="btn btn--icon" id="settings-btn" title="Settings" aria-label="Settings">
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h7M12 4h2M2 12h2M7 12h7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="10.5" cy="4" r="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="5.5" cy="12" r="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
         </button>
-      </div>
+      </nav>
     </header>
+
+    <!-- Only visible in present mode -->
+    <div class="present-bar" aria-hidden="true">
+      <span class="micro present-bar__live"><span class="dot"></span>Live</span>
+      <span class="micro present-bar__keys">Esc blank · F leave present mode</span>
+    </div>
 
     <!-- ── Stage ────────────────────────────────────────────── -->
     <main class="stage" id="stage">
-      <span class="crop crop--tl" aria-hidden="true"></span>
-      <span class="crop crop--tr" aria-hidden="true"></span>
-      <span class="crop crop--bl" aria-hidden="true"></span>
-      <span class="crop crop--br" aria-hidden="true"></span>
-
       <div class="viewport" id="viewport">
         <section class="idle" id="idle">
-          <p class="idle__eyebrow micro">Standing by</p>
-          <h1 class="idle__title">Talk. The subject<br>will <em>appear</em> here.</h1>
-          <p class="idle__body">Start listening and present as you normally would. Places, prices, sums, comparisons, timelines and brainstorms get drawn as you mention them. Small talk is ignored.</p>
-          <div class="idle__actions">
-            <button type="button" class="btn btn--primary" id="idle-listen">Start listening <kbd>Space</kbd></button>
+          <div class="idle__mic" aria-hidden="true">
+            <span class="idle__ring idle__ring--outer"></span>
+            <span class="idle__ring"></span>
+            <span class="idle__core glass">
+              <svg width="22" height="22" viewBox="0 0 18 18"><rect x="6" y="2" width="6" height="9" rx="3" fill="currentColor"/><path d="M3.5 9a5.5 5.5 0 0 0 11 0M9 14.5V16" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
+            </span>
           </div>
-          <div class="idle__try">
+          <p class="micro">Standing by</p>
+          <h1 class="idle__title">Talk. The subject will <em>appear</em> here.</h1>
+          <p class="idle__body">Present the way you always do. Places, prices, sums, comparisons, timelines and ideas are drawn the moment you mention them. One sentence can bring up several at once. Small talk is ignored.</p>
+          <div class="idle__actions">
+            <button type="button" class="btn btn--primary btn--lg" id="idle-listen"><span class="idle-listen__label">Start listening</span> <kbd>Space</kbd></button>
+            <button type="button" class="btn btn--lg" id="idle-type">Rehearse by typing <kbd>/</kbd></button>
+          </div>
+          <div class="idle__try glass">
             <span class="micro">Or try a line</span>
             <div class="chips" id="try-chips">
-              <button type="button" class="chip">Hey everyone, thanks for joining.</button>
-              <button type="button" class="chip">Last spring I spent two weeks in Kyoto.</button>
-              <button type="button" class="chip">If I had bought 200 shares of Apple, what would that be worth today?</button>
-              <button type="button" class="chip">What's the weather like in Reykjavík this week?</button>
-              <button type="button" class="chip">Revenue went from 2 million in 2022 to 3.5 million in 2023 and 6 million in 2024.</button>
-              <button type="button" class="chip">Let's brainstorm ways to make onboarding faster — maybe a guided checklist, or a demo workspace.</button>
+              <button type="button" class="chip" style="--hue: var(--hue-place)">Last spring I spent two weeks in Kyoto.</button>
+              <button type="button" class="chip" style="--hue: var(--hue-calc)">If I had bought 200 shares of Apple, what would that be worth today?</button>
+              <button type="button" class="chip" style="--hue: var(--hue-weather)">What's the weather like in Reykjavík this week?</button>
+              <button type="button" class="chip" style="--hue: var(--hue-calc)">Revenue went from 2 million in 2022 to 3.5 million in 2023 and 6 million in 2024.</button>
+              <button type="button" class="chip" style="--hue: var(--hue-ideas)">Let's brainstorm ways to make onboarding faster — maybe a guided checklist, or a demo workspace.</button>
+              <button type="button" class="chip" style="--hue: var(--hue-concept)">Singapore's politics has been very stable, and it has one of the lowest corruption rates in the world.</button>
             </div>
           </div>
         </section>
+
+        <section class="blankout" id="blankout" aria-hidden="true">
+          <span class="blankout__eye"><span></span></span>
+          <p class="blankout__title">Eyes on you.</p>
+          <p class="blankout__body">The stage is clear. Still listening, but nothing is shown. Press <kbd>Esc</kbd> to bring back the last scene.</p>
+        </section>
       </div>
+
+      <aside class="queue glass-strong" id="queue" aria-label="Scenes waiting while held" hidden>
+        <div class="queue__head"><span class="micro" id="queue-count">Waiting · 0</span><span class="micro queue__tag">Queued</span></div>
+        <ol class="queue__list" id="queue-list"></ol>
+        <div class="queue__actions">
+          <button type="button" class="btn btn--primary" id="queue-release">Release <kbd>H</kbd></button>
+          <button type="button" class="btn" id="queue-discard">Discard</button>
+        </div>
+      </aside>
 
       <div class="thinking" id="thinking" aria-hidden="true"><span></span><span></span><span></span></div>
     </main>
@@ -90,7 +118,9 @@
     <footer class="deck">
       <button type="button" class="listen" id="listen-btn" aria-pressed="false" title="Start / stop listening (Space)">
         <span class="listen__dot" aria-hidden="true"></span>
+        <svg class="listen__mic" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="6" y="2" width="6" height="9" rx="3" fill="currentColor"/><path d="M3.5 9a5.5 5.5 0 0 0 11 0M9 14.5V16" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
         <span class="listen__label" id="listen-label">Listen</span>
+        <kbd class="listen__kbd">Space</kbd>
       </button>
       <canvas class="meter" id="meter" width="240" height="40" aria-hidden="true"></canvas>
       <div class="caption" id="caption" aria-live="off">
@@ -98,40 +128,49 @@
       </div>
       <form class="type-in" id="type-form" autocomplete="off">
         <label class="visually-hidden" for="type-input">Type a line as if you'd said it</label>
-        <input id="type-input" type="text" placeholder="Type a line as if you said it  /" spellcheck="false">
+        <input id="type-input" type="text" placeholder="Type a line as if you said it   /" spellcheck="false">
       </form>
+      <div class="deck__phone">
+        <button type="button" class="btn" id="hold-btn-phone" aria-pressed="false">Hold</button>
+        <button type="button" class="btn" id="blank-btn-phone" aria-pressed="false">Blank</button>
+      </div>
     </footer>
   </div>
 
   <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 
   <!-- ── Settings ───────────────────────────────────────────── -->
-  <dialog id="settings-dialog" class="settings" aria-labelledby="settings-title" closedby="any">
+  <dialog id="settings-dialog" class="settings glass-strong" aria-labelledby="settings-title" closedby="any">
     <header class="settings__head">
       <h2 id="settings-title">Settings</h2>
-      <button type="button" class="btn btn--icon settings__close" aria-label="Close">✕</button>
+      <button type="button" class="btn btn--icon settings__close" aria-label="Close">
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </button>
     </header>
     <div class="settings__body">
       <section>
-        <h3 class="micro">Transcription &amp; direction</h3>
-        <label class="field">
-          <span>Provider</span>
-          <select id="api-provider">
-            <option value="gemini">Google Gemini</option>
-            <option value="openai">OpenAI</option>
-          </select>
-        </label>
+        <h3 class="micro">Transcription and direction</h3>
+        <div class="seg" role="radiogroup" aria-label="Provider" id="provider-seg">
+          <button type="button" role="radio" aria-checked="true" data-value="gemini">Google Gemini</button>
+          <button type="button" role="radio" aria-checked="false" data-value="openai">OpenAI</button>
+        </div>
+        <select id="api-provider" hidden>
+          <option value="gemini">Google Gemini</option>
+          <option value="openai">OpenAI</option>
+        </select>
         <div id="gemini-group">
           <label class="field">
             <span>Gemini API key</span>
             <span class="field__row">
               <input type="password" id="gemini-key" placeholder="AIza…">
-              <button type="button" class="btn btn--icon settings__toggle-vis" aria-label="Show key" aria-pressed="false">◐</button>
+              <button type="button" class="btn btn--icon settings__toggle-vis" aria-label="Show key" aria-pressed="false">
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>
+              </button>
             </span>
             <small>Free at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com</a></small>
           </label>
           <label class="field">
-            <span>Gemini model</span>
+            <span>Director model</span>
             <select id="gemini-model">
               <option value="gemini-3.5-flash">Gemini 3.5 Flash (recommended)</option>
               <option value="gemini-flash-lite">Gemini Flash-Lite (fastest)</option>
@@ -144,7 +183,9 @@
             <span>OpenAI API key</span>
             <span class="field__row">
               <input type="password" id="openai-key" placeholder="sk-…">
-              <button type="button" class="btn btn--icon settings__toggle-vis" aria-label="Show key" aria-pressed="false">◐</button>
+              <button type="button" class="btn btn--icon settings__toggle-vis" aria-label="Show key" aria-pressed="false">
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>
+              </button>
             </span>
           </label>
           <label class="field">
@@ -156,13 +197,17 @@
 
       <section>
         <h3 class="micro">Brainstorm illustrations</h3>
-        <label class="field">
-          <span>Generate images</span>
-          <select id="image-gen">
-            <option value="enabled">On — draw an illustration for brainstorms</option>
-            <option value="disabled">Off — use reference photos only</option>
-          </select>
-        </label>
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-row__title" id="image-gen-label">Generate images</div>
+            <div class="toggle-row__hint">Draw an illustration for brainstorms</div>
+          </div>
+          <button type="button" class="switch" role="switch" aria-checked="true" aria-labelledby="image-gen-label" id="image-gen-switch"><span></span></button>
+        </div>
+        <select id="image-gen" hidden>
+          <option value="enabled">On</option>
+          <option value="disabled">Off</option>
+        </select>
         <label class="field">
           <span>Image model</span>
           <input type="text" id="image-model" placeholder="gemini-2.5-flash-image">
@@ -175,16 +220,24 @@
         <label class="field">
           <span>Unsplash access key</span>
           <span class="field__row">
-            <input type="password" id="unsplash-key" placeholder="Better photos for places &amp; galleries">
-            <button type="button" class="btn btn--icon settings__toggle-vis" aria-label="Show key" aria-pressed="false">◐</button>
+            <input type="password" id="unsplash-key" placeholder="Better photos for places and galleries">
+            <button type="button" class="btn btn--icon settings__toggle-vis" aria-label="Show key" aria-pressed="false">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>
+            </button>
           </span>
-          <small>Without it, imagery comes from Wikimedia.</small>
+          <small>Without it, photos come from Wikimedia.</small>
         </label>
       </section>
     </div>
     <footer class="settings__foot">
-      <button type="button" class="btn settings__close">Cancel</button>
-      <button type="button" class="btn btn--primary settings__save">Save</button>
+      <span class="settings__vault">
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="6" width="9" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M4.5 6V4.5a2.5 2.5 0 0 1 5 0V6" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>
+        <span id="vault-note">Keys stay in this browser</span>
+      </span>
+      <span class="settings__buttons">
+        <button type="button" class="btn settings__close">Cancel</button>
+        <button type="button" class="btn btn--primary settings__save">Save</button>
+      </span>
     </footer>
   </dialog>
 </body>

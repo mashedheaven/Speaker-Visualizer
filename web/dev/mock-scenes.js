@@ -1,5 +1,5 @@
 // Dev helper: paste into DevTools (or load with ?mock) to exercise every scene kind
-// without an AI key.  Usage: mock('chart'), mock('ideas') …  or mockAll().
+// without an AI key.  Usage: mock('chart'), mock('ideas') …, mockTopics(4) or mockAll().
 window.MOCK_SCENES = {
   chart: { kind: 'chart', title: 'Revenue Growth', type: 'bar', unit: '$M', series: [{ label: '2022', value: 2 }, { label: '2023', value: 3.5 }, { label: '2024', value: 6 }], note: 'Tripled in two years' },
   line: { kind: 'chart', title: 'Monthly Active Users', type: 'line', unit: 'k', series: [{ label: 'Jan', value: 12 }, { label: 'Feb', value: 15 }, { label: 'Mar', value: 14 }, { label: 'Apr', value: 22 }, { label: 'May', value: 31 }] },
@@ -15,5 +15,13 @@ window.MOCK_SCENES = {
   place: { kind: 'place', title: 'Lisbon', wiki: 'Lisbon', facts: [{ label: 'Country', value: 'Portugal' }, { label: 'Founded', value: '~1200 BC' }] },
   weather: { kind: 'weather', title: 'Weather in Tokyo', location: 'Tokyo, Japan', focus: 'now' },
 };
+// Several topics from one sentence, the way the director returns them.
+window.MOCK_TOPICS = [
+  { trigger: "Singapore's", scene: { kind: 'place', title: 'Singapore', wiki: 'Singapore', kicker: 'City-state · Southeast Asia', facts: [{ label: 'Land area', value: '735 km²' }] } },
+  { trigger: 'politics', scene: { kind: 'concept', title: 'Parliamentary Republic', kicker: 'System of government', summary: 'A Westminster-style system: voters elect Parliament, the majority party forms the government, and the Prime Minister leads it.', points: ['Prime Minister heads the government', 'President is head of state', 'Parliament is elected every five years'] } },
+  { trigger: 'PAP', scene: { kind: 'chart', title: "People's Action Party", type: 'share', unit: 'seats', series: [{ label: 'PAP', value: 87 }, { label: "Workers' Party", value: 10 }], note: 'Seats won at GE2025' } },
+  { trigger: 'lowest corruption rates', scene: { kind: 'statement', title: 'One of the least corrupt countries in the world.' } },
+];
+window.mockTopics = (n = 4) => window.app._onDecision({ action: 'show', topics: structuredClone(window.MOCK_TOPICS.slice(0, n)) });
 window.mock = (k, action = 'show') => window.app._onDecision({ action, trigger: '', scene: structuredClone(window.MOCK_SCENES[k]) });
 window.mockAll = async (ms = 2500) => { for (const k of Object.keys(window.MOCK_SCENES)) { window.mock(k); await new Promise(r => setTimeout(r, ms)); } };
