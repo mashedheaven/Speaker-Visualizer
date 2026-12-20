@@ -180,20 +180,40 @@ const KIND_LABEL = {
   comparison: 'Comparison', chart: 'Figures', timeline: 'Timeline', ideas: 'Brainstorm', statement: 'Key point', gallery: 'Visuals',
 };
 
-function shell(scene, index) {
+/** One hue per kind for single scenes. Read from CSS so the palette lives in one place. */
+export const KIND_HUE = {
+  place: 'var(--hue-place)', weather: 'var(--hue-weather)', market: 'var(--hue-market)', calculation: 'var(--hue-calc)',
+  chart: 'var(--hue-calc)', concept: 'var(--hue-concept)', comparison: 'var(--hue-concept)', timeline: 'var(--hue-concept)',
+  ideas: 'var(--hue-ideas)', statement: 'var(--signal)', gallery: 'var(--hue-market)',
+};
+
+/** Topics that come from one sentence take these in the order they were spoken. */
+export const TOPIC_HUES = ['var(--hue-place)', 'var(--hue-concept)', 'var(--hue-market)', 'var(--hue-calc)'];
+
+export const kindLabel = (kind) => KIND_LABEL[kind] || kind;
+
+function shell(scene, index, { hue, card } = {}) {
   const body = h('div', { class: 'scene__body' });
   const kicker = h('span', { class: 'scene__kicker' }, scene.kicker || '');
+  const badge = h('span', { class: 'scene__badge' });
   const source = h('span', { class: 'scene__source' });
-  const el = h('article', { class: `scene scene--${scene.kind}`, 'data-kind': scene.kind },
+  const el = h('article', {
+    class: `scene scene--${scene.kind}${card ? ' scene--card' : ''} glass`,
+    'data-kind': scene.kind,
+    style: { '--hue': hue || KIND_HUE[scene.kind] || 'var(--signal)' },
+  },
     h('header', { class: 'scene__head' },
-      h('div', { class: 'scene__meta' },
-        h('span', { class: 'scene__no' }, String(index).padStart(2, '0')),
-        h('span', { class: 'scene__kind' }, KIND_LABEL[scene.kind] || scene.kind),
-        kicker),
-      h('h2', { class: 'scene__title' }, scene.title)),
+      h('div', { class: 'scene__heading' },
+        h('div', { class: 'scene__meta' },
+          h('span', { class: 'scene__dot', 'aria-hidden': 'true' }),
+          card ? null : h('span', { class: 'scene__no' }, String(index).padStart(2, '0')),
+          h('span', { class: 'scene__kind' }, kindLabel(scene.kind)),
+          kicker),
+        h(card ? 'h3' : 'h2', { class: 'scene__title' }, scene.title)),
+      badge),
     body,
     h('footer', { class: 'scene__foot' }, source));
-  return { el, body, kicker, source };
+  return { el, body, kicker, badge, source };
 }
 
 // ── Renderers ─────────────────────────────────────────────────────────
@@ -342,6 +362,7 @@ R.calculation = (sc, ui) => {
     }
     const finalStep = steps.find(x => x.label === sc.result) || steps.at(-1);
     if (sc.question) ui.kicker.textContent = sc.question;
+    ui.badge.textContent = 'No model maths';
     ui.source.textContent = varRows.some(r => r.src?.startsWith('live')) ? 'Live price · computed on device' : 'Computed on device';
 
     const ledger = h('ol', { class: 'ledger' });
@@ -463,6 +484,7 @@ R.ideas = (sc, ui, prev) => {
       h('ul', {}, sc.prior_art.slice(0, 3).map(p => h('li', {}, h('b', {}, p.name), p.note ? ` — ${p.note}` : ''))))
     : null;
   ui.kicker.textContent = sc.topic || '';
+  ui.badge.textContent = `${ideas.length} ideas · listening for more`;
   ui.body.append(h('div', { class: 'ideas' }, board, h('aside', { class: 'ideas__side' }, art, prior)));
   ui.source.textContent = 'Live board';
 
@@ -510,9 +532,10 @@ R.gallery = (sc, ui) => {
  * @param {object} scene  director scene spec
  * @param {number} index  1-based scene number
  * @param {object} [prev] previous version of this scene when updating
+ * @param {{hue?: string, card?: boolean}} [look]  card = one of several topics on stage at once
  */
-export function buildScene(scene, index, prev) {
-  const ui = shell(scene, index);
+export function buildScene(scene, index, prev, look = {}) {
+  const ui = shell(scene, index, look);
   ui.el.dataset.title = scene.title;
   const render = R[scene.kind] || R.concept;
   const loader = render(scene, ui, prev);
